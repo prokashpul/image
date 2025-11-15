@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Image Generator</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load JSZip for downloading all images -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <!-- Use Inter font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Simple spinner animation */
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            border-left-color: #4f46e5;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        /* Style for the chevron animation */
+        .rotate-180 {
+            transform: rotate(180deg);
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex items-center justify-center p-4">
+
+    <div class="container mx-auto max-w-4xl w-full bg-white rounded-2xl shadow-2xl p-6 md:p-10">
+        
+        <!-- Header -->
+        <header class="text-center mb-8">
+            <h1 class="text-3xl md:text-4xl font-bold text-gray-900">AI Image Generator</h1>
+            <p class="text-gray-600 mt-2">Bring your ideas to life with text-to-image AI.</p>
+        </header>
+
+        <!-- Generation Form -->
+        <form id="generate-form" class="space-y-6">
+            
+            <!-- Main Prompt -->
+            <div>
+                <label for="prompt-input" class="block text-sm font-medium text-gray-700 mb-1">Enter your prompt</label>
+                <textarea id="prompt-input" rows="3" class="w-full p-3 border border-gray-300 rounded-lg shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" placeholder="e.g., A photorealistic portrait of a red panda wearing a tiny astronaut helmet, studio lighting"></textarea>
+            </div>
+
+            <!-- Negative Prompt -->
+            <div>
+                <label for="negative-prompt-input" class="block text-sm font-medium text-gray-700 mb-1">Negative prompt (what to avoid)</label>
+                <textarea id="negative-prompt-input" rows="2" class="w-full p-3 border border-gray-300 rounded-lg shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" placeholder="e.g., blurry, cartoon, low-quality, text, watermark"></textarea>
+            </div>
+
+            <!-- Options Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <label for="aspect-ratio-select" class="block text-sm font-medium text-gray-700 mb-1">Aspect Ratio</label>
+                    <select id="aspect-ratio-select" class="w-full p-3 border border-gray-300 rounded-lg shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition">
+                        <option value="1:1" selected>Square (1:1)</option>
+                        <option value="16:9">Landscape (16:9)</option>
+                        <option value="9:16">Portrait (9:16)</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="image-count-select" class="block text-sm font-medium text-gray-700 mb-1">Number of Images</label>
+                    <select id="image-count-select" class="w-full p-3 border border-gray-300 rounded-lg shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition">
+                        <option value="1">1</option>
+                        <option value="2" selected>2</option>
+                        <option value="3">3</option>
+                        <option value="4">4</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Advanced Settings Toggle -->
+            <div class="border-t border-gray-200 pt-4">
+                <button id="settings-toggle-btn" type="button" class="w-full flex justify-between items-center text-lg font-medium text-gray-800 hover:text-indigo-600 transition-colors">
+                    <span>Advanced Settings</span>
+                    <svg id="settings-chevron" class="w-5 h-5 transition-transform" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+                        <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Advanced Settings Panel (Collapsible) -->
+            <div id="advanced-options" class="hidden space-y-6 pt-4 border-t border-gray-200">
+                
+                <!-- API Key Input -->
+                <div>
+                    <label for="api-key-input" class="block text-sm font-medium text-gray-700 mb-1">Gemini API Key</label>
+                    <input type="password" id="api-key-input" class="w-full p-3 border border-gray-300 rounded-lg shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" placeholder="Enter your Gemini API Key (Optional)">
+                    <p class="text-xs text-gray-500 mt-1">If left blank, the environment's default key will be used.</p>
+                </div>
+            </div>
+
+            <!-- Generate Button -->
+            <div>
+                <button id="generate-btn" type="submit" class="w-full flex justify-center items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-6 rounded-lg shadow-lg transition-transform duration-200 hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-zap"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+                    <span>Generate</span>
+                </button>
+            </div>
+        </form>
+
+        <!-- Loading Indicator -->
+        <div id="loader" class="hidden flex-col items-center justify-center gap-4 my-8">
+            <div class="spinner"></div>
+            <p class="text-gray-600 font-medium">Generating your images... this may take a moment.</p>
+        </div>
+
+        <!-- Error Message -->
+        <div id="error-message" class="hidden my-4 p-4 bg-red-100 border border-red-400 text-red-700 rounded-lg">
+            <!-- Error content will be set by JS -->
+        </div>
+
+        <!-- Results Section -->
+        <section id="results-section" class="hidden mt-10">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-2xl font-bold text-gray-900">Your Results</h2>
+                <button id="download-all-btn" class="hidden bg-green-600 hover:bg-green-700 text-white font-semibold py-2 px-4 rounded-lg text-sm transition-colors duration-300 shadow">
+                    Download All (.zip)
+                </button>
+            </div>
+            
+            <!-- Image Grid -->
+            <div id="image-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <!-- Images will be injected here by JS -->
+            </div>
+        </section>
+
+    </div>
+
+    <script>
+        // --- DOM Elements ---
+        const generateForm = document.getElementById('generate-form');
+        const promptInput = document.getElementById('prompt-input');
+        const negativePromptInput = document.getElementById('negative-prompt-input');
+        const aspectRatioSelect = document.getElementById('aspect-ratio-select');
+        const imageCountSelect = document.getElementById('image-count-select');
+        const generateBtn = document.getElementById('generate-btn');
+        const loader = document.getElementById('loader');
+        const errorMessage = document.getElementById('error-message');
+        const resultsSection = document.getElementById('results-section');
+        const imageGrid = document.getElementById('image-grid');
+        const downloadAllBtn = document.getElementById('download-all-btn');
+
+        // Advanced Settings Elements
+        const settingsToggleBtn = document.getElementById('settings-toggle-btn');
+        const advancedOptions = document.getElementById('advanced-options');
+        const settingsChevron = document.getElementById('settings-chevron');
+        const apiKeyInput = document.getElementById('api-key-input');
+
+
+        // --- Global State ---
+        let generatedImages = [];
+
+        // --- API Configuration ---
+        // The URL pattern. The API Key is dynamically added below.
+        const BASE_URL = `https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict`;
+        
+        // --- Event Listeners ---
+        
+        /**
+         * Toggles the visibility of the advanced settings panel.
+         */
+        settingsToggleBtn.addEventListener('click', () => {
+            const isHidden = advancedOptions.classList.toggle('hidden');
+            if (isHidden) {
+                settingsChevron.classList.remove('rotate-180');
+            } else {
+                settingsChevron.classList.add('rotate-180');
+            }
+        });
+
+        /**
+         * Handles the form submission to generate images.
+         */
+        generateForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            // --- Get All Input Values ---
+            const userApiKey = apiKeyInput.value.trim();
+            const prompt = promptInput.value.trim();
+            const negativePrompt = negativePromptInput.value.trim();
+            const aspectRatio = aspectRatioSelect.value;
+            const imageCount = parseInt(imageCountSelect.value, 10);
+
+            if (!prompt) {
+                showError('Please enter a prompt to generate an image.');
+                return;
+            }
+
+            // Construct the final API URL, using the user's key or the environment's default (empty string)
+            const apiUrl = `${BASE_URL}?key=${userApiKey}`;
+
+
+            // --- Set UI to Loading State ---
+            setLoadingState(true);
+            generatedImages = []; // Clear previous results
+
+            try {
+                // --- Construct API Payload ---
+                const payload = {
+                    instances: [{ prompt: prompt }],
+                    parameters: {
+                        sampleCount: imageCount,
+                        aspectRatio: aspectRatio,
+                    }
+                };
+
+                // Add negative prompt only if it's provided
+                if (negativePrompt) {
+                    payload.parameters.negativePrompt = negativePrompt;
+                }
+
+                // --- Call API with Retry Logic ---
+                const response = await fetchWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.error?.message || `HTTP error! status: ${response.status}`);
+                }
+
+                const result = await response.json();
+
+                // --- Process and Display Results ---
+                if (result.predictions && result.predictions.length > 0) {
+                    result.predictions.forEach((prediction, index) => {
+                        const base64Data = prediction.bytesBase64Encoded;
+                        const imageUrl = `data:image/png;base64,${base64Data}`;
+                        const filename = `generated_image_${index + 1}.png`;
+                        
+                        // Store for zipping
+                        generatedImages.push({ filename, base64Data });
+                        
+                        // Display the image card
+                        displayImage(imageUrl, filename, aspectRatio);
+                    });
+
+                    // Show the results section
+                    resultsSection.classList.remove('hidden');
+                    // Show "Download All" button only if there's more than one image
+                    downloadAllBtn.classList.toggle('hidden', generatedImages.length <= 1);
+                } else {
+                    showError('No images were generated. The model may have returned an empty response.');
+                }
+
+            } catch (error) {
+                console.error('Error generating images:', error);
+                const errorMessageText = error.message || 'An unknown error occurred.';
+
+                // Check for Quota Exceeded (from free tier) or 403 Forbidden (general billing) errors
+                if (errorMessageText.includes("Quota exceeded") || errorMessageText.includes("403 Forbidden")) {
+                    // Provide a specific message for rate limit/billing issues
+                    showError(`
+                        <p class="font-bold">API Quota/Billing Error Detected</p>
+                        <p>You have hit a usage limit for your key, or the key is invalid. This is an external restriction that requires a short waiting period or checking your account status.</p>
+                        <p class="mt-2"><strong>Action Required:</strong> Please wait a few minutes and try again, or enter a valid key in the Advanced Settings.</p>
+                    `);
+                } else {
+                    // General error handling
+                    showError(`An unexpected error occurred: ${errorMessageText}.`);
+                }
+
+            } finally {
+                // --- Restore UI from Loading State ---
+                setLoadingState(false);
+            }
+        });
+
+        /**
+         * Handles the "Download All" button click.
+         */
+        downloadAllBtn.addEventListener('click', async () => {
+            if (generatedImages.length === 0) return;
+
+            // Disable button while zipping
+            downloadAllBtn.disabled = true;
+            downloadAllBtn.textContent = 'Zipping...';
+
+            try {
+                const zip = new JSZip();
+                
+                // Add each image to the zip file
+                generatedImages.forEach(image => {
+                    zip.file(image.filename, image.base64Data, { base64: true });
+                });
+
+                // Generate the zip file as a blob
+                const content = await zip.generateAsync({ type: 'blob' });
+
+                // Create and trigger a download link
+                const url = URL.createObjectURL(content);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'generated_images.zip';
+                document.body.appendChild(a);
+                a.click();
+                
+                // Clean up
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+
+            } catch (error) {
+                console.error('Error zipping files:', error);
+                showError('Could not create the zip file.');
+            } finally {
+                // Re-enable button
+                downloadAllBtn.disabled = false;
+                downloadAllBtn.textContent = 'Download All (.zip)';
+            }
+        });
+
+
+        // --- Helper Functions ---
+
+        /**
+         * Sets the UI to a loading or idle state.
+         * @param {boolean} isLoading - Whether to show the loading state.
+         */
+        function setLoadingState(isLoading) {
+            if (isLoading) {
+                generateBtn.disabled = true;
+                generateBtn.querySelector('span').textContent = 'Generating...';
+                loader.classList.remove('hidden');
+                loader.classList.add('flex');
+                errorMessage.classList.add('hidden');
+                resultsSection.classList.add('hidden');
+                imageGrid.innerHTML = ''; // Clear old images
+            } else {
+                generateBtn.disabled = false;
+                generateBtn.querySelector('span').textContent = 'Generate';
+                loader.classList.add('hidden');
+                loader.classList.remove('flex');
+            }
+        }
+
+        /**
+         * Displays an image in the results grid.
+         * @param {string} imageUrl - The data URL of the image.
+         * @param {string} filename - The desired download filename.
+         * @param {string} aspectRatio - The aspect ratio string (e.g., "1:1").
+         */
+        function displayImage(imageUrl, filename, aspectRatio) {
+            const card = document.createElement('div');
+            card.className = 'bg-white rounded-lg shadow-md overflow-hidden transition-transform duration-300 hover:shadow-xl hover:-translate-y-1';
+            
+            // Calculate aspect ratio for the container
+            const aspectClass = {
+                '1:1': 'aspect-square',
+                '16:9': 'aspect-video',
+                '9:16': 'aspect-[9/16]'
+            }[aspectRatio] || 'aspect-square';
+
+            card.innerHTML = `
+                <div class="bg-gray-200 ${aspectClass}">
+                    <img src="${imageUrl}" alt="Generated AI Image" class="w-full h-full object-contain">
+                </div>
+                <div class="p-4 bg-gray-50 text-right">
+                    <a href="${imageUrl}" download="${filename}" class="inline-block bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 px-4 rounded-lg text-sm transition-colors duration-300 shadow">
+                        Download
+                    </a>
+                </div>
+            `;
+            imageGrid.appendChild(card);
+        }
+
+        /**
+         * Shows an error message in the UI.
+         * @param {string} message - The error message to display.
+         */
+        function showError(message) {
+            errorMessage.innerHTML = message; // Use innerHTML to support custom error formatting
+            errorMessage.classList.remove('hidden');
+        }
+
+        /**
+         * Fetches a resource with exponential backoff retry logic.
+         * @param {string} url - The URL to fetch.
+         * @param {object} options - The fetch options.
+         * @param {number} retries - The number of retries left.
+         * @param {number} delay - The delay in ms before the next retry.
+         * @returns {Promise<Response>} The fetch response.
+         */
+        async function fetchWithRetry(url, options, retries = 3, delay = 1000) {
+            try {
+                const response = await fetch(url, options);
+                // Retry on 429 (Too Many Requests) or 5xx server errors
+                if (!response.ok && (response.status === 429 || response.status >= 500) && retries > 0) {
+                    throw new Error(`Retryable error: ${response.status}`);
+                }
+                return response;
+            } catch (error) {
+                if (retries > 0) {
+                    // Don't log retry attempts to the console as errors
+                    await new Promise(res => setTimeout(res, delay));
+                    return fetchWithRetry(url, options, retries - 1, delay * 2);
+                } else {
+                    // After all retries, throw the last error
+                    throw error;
+                }
+            }
+        }
+
+    </script>
+</body>
+</html>
